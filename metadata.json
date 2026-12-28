@@ -1,0 +1,6 @@
+{
+  "name": "Casero",
+  "description": "Control de fiados y pagos por voz para bodegas y puestos de mercado en Perú.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
