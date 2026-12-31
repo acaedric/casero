@@ -96,13 +96,19 @@ export const VoiceOverlaySheet: React.FC<VoiceOverlaySheetProps> = ({
             >
               <MicOff className="w-8 h-8" />
             </button>
-            <p className="text-sm text-[#4B5563] min-h-[24px]">
-              {interimTranscript
-                ? `«${interimTranscript}»`
-                : sheet.contextClient
-                  ? `Di por ejemplo: «Fía 3.50»`
-                  : 'Di por ejemplo: «Fía a Carmen 6 soles con cincuenta»'}
-            </p>
+            <div aria-live="polite" className="min-h-[44px] flex items-center justify-center">
+              {interimTranscript ? (
+                <p className="w-full rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] px-4 py-2.5 text-base font-medium text-[#111827]">
+                  «{interimTranscript}»
+                </p>
+              ) : (
+                <p className="text-sm text-[#6B7280]">
+                  {sheet.contextClient
+                    ? `Di por ejemplo: «Fía 3.50»`
+                    : 'Di por ejemplo: «Fía a Carmen 6 soles con cincuenta»'}
+                </p>
+              )}
+            </div>
           </div>
         )}
 

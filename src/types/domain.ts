@@ -117,11 +117,7 @@ export interface ClientVoiceSummary {
 
 export interface VoiceContextPayload {
   transcript: string;
-  currentView: AppView;
-  activeClientId: string | null;
-  activeSellerId: string | null;
-  clients: ClientVoiceSummary[];
-  sellerGlossary: string[];
+  hasActiveClient: boolean;
 }
 
 export interface SessionState {

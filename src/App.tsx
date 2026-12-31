@@ -19,6 +19,7 @@ import { useWakeLock } from './hooks/useWakeLock';
 import type { WorkspaceSnapshot } from './repositories/DataRepository';
 import { repository } from './repositories/LocalStorageRepository';
 import { fetchSeedPasswordStatus } from './services/authService';
+import { tryLocalFastPath } from './services/localVoiceFastPath';
 import { interpretVoiceCommand, VoiceInterpretError } from './services/voiceInterpreterService';
 import type {
   AppView,
@@ -355,6 +356,40 @@ export function App() {
       const trimmed = transcript.trim();
       if (!trimmed) return;
 
+      // Fast Path: evaluate navigation, UI actions, debt queries & simple locked-client commands locally in <1ms
+      const fastResult = tryLocalFastPath(trimmed, contextClient, workspace.clients);
+      if (fastResult) {
+        if (fastResult.kind === 'ui_action') {
+          if (fastResult.action === 'cancel') {
+            setVoiceSheet(INITIAL_VOICE_SHEET);
+            return;
+          }
+          if (fastResult.action === 'back') {
+            setVoiceSheet(INITIAL_VOICE_SHEET);
+            if (selectedClientId) {
+              setSelectedClientId(null);
+            } else if (currentView !== 'home') {
+              setCurrentView('home');
+            }
+            return;
+          }
+          if (fastResult.action === 'undo') {
+            setVoiceSheet(INITIAL_VOICE_SHEET);
+            if (undoToast && session && activeSeller) {
+              repository.reverseTransaction(undoToast.transactionId, activeSeller.id, 'Deshecho por voz');
+              refreshWorkspace(session.userId);
+              setUndoToast(null);
+              playSuccessFeedback(workspace.business.soundEnabled, workspace.business.hapticsEnabled);
+            }
+            return;
+          }
+        } else {
+          executeVoiceCommand(fastResult.command, trimmed, contextClient);
+          return;
+        }
+      }
+
+      // Complex command: send ONLY minimal transcript to Gemini Flash Lite (no client lists)
       setIsProcessingVoice(true);
       setVoiceSheet({
         open: true,
@@ -364,24 +399,15 @@ export function App() {
         message: '',
       });
 
-      const sellerGlossary = activeSeller
-        ? [...activeSeller.calibration.glossary, ...activeSeller.calibration.samplePhrases]
-        : [];
-
       try {
-        const command = await interpretVoiceCommand({
-          transcript: trimmed,
-          currentView,
-          activeClientId: contextClient?.id ?? null,
-          activeSellerId: activeSeller?.id ?? null,
-          clients: workspace.clients.map((c) => ({
-            id: c.id,
-            name: c.name,
-            aliases: c.aliases,
-            contextNotes: c.contextNotes,
-          })),
-          sellerGlossary,
-        });
+        const command = await interpretVoiceCommand(
+          {
+            transcript: trimmed,
+            hasActiveClient: Boolean(contextClient),
+          },
+          workspace.clients,
+          contextClient
+        );
         executeVoiceCommand(command, trimmed, contextClient);
       } catch (err) {
         playErrorFeedback(workspace.business.soundEnabled, workspace.business.hapticsEnabled);
@@ -400,7 +426,16 @@ export function App() {
         setIsProcessingVoice(false);
       }
     },
-    [activeSeller, currentView, executeVoiceCommand, workspace]
+    [
+      activeSeller,
+      currentView,
+      executeVoiceCommand,
+      refreshWorkspace,
+      selectedClientId,
+      session,
+      undoToast,
+      workspace,
+    ]
   );
 
   const voice = useVoiceEngine({
@@ -591,6 +626,7 @@ export function App() {
             isWakeLockSupported={wakeLock.isSupported}
             isWakeLocked={wakeLock.isLocked}
             isProcessingVoice={isProcessingVoice}
+            interimTranscript={voice.interimTranscript}
             onToggleActiveVoice={() => void voice.toggleActiveMode()}
             onStartVoice={() => handleStartDirectVoice(null)}
             onSubmitTextCommand={(text) => void handleTranscriptReady(text, null)}

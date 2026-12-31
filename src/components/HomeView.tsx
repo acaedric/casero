@@ -29,6 +29,7 @@ interface HomeViewProps {
   isWakeLockSupported: boolean;
   isWakeLocked: boolean;
   isProcessingVoice: boolean;
+  interimTranscript?: string;
   onToggleActiveVoice: () => void;
   onStartVoice: () => void;
   onSubmitTextCommand: (text: string) => void;
@@ -52,6 +53,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   isDirectListening,
   isWakeLocked,
   isProcessingVoice,
+  interimTranscript = '',
   onToggleActiveVoice,
   onStartVoice,
   onSubmitTextCommand,
@@ -227,6 +229,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       : 'Toca y habla con Casero'}
               </span>
             </button>
+
+            {interimTranscript && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl bg-[#EBF5F1] border border-[#0D6E52]/20 px-4 py-2.5 text-sm font-medium text-[#0D6E52]"
+              >
+                «{interimTranscript}»
+              </div>
+            )}
 
             {isActiveVoiceMode && (
               <p className="text-xs text-[#0D6E52]">

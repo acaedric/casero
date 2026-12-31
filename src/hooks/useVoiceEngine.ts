@@ -32,6 +32,7 @@ interface SpeechRecognitionLike extends EventTarget {
   interimResults: boolean;
   maxAlternatives: number;
   onstart: (() => void) | null;
+  onspeechstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
@@ -52,6 +53,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 }
 
 const WAKE_WORD_REGEX = /\bcaser[oa]\b/i;
+const TRANSCRIPTION_TIMER_LABEL = 'Casero:transcripcion';
 
 function normalizeWakeText(text: string): string {
   return text
@@ -92,10 +94,27 @@ export function useVoiceEngine({
   const soundRef = useRef(soundEnabled);
   const hapticsRef = useRef(hapticsEnabled);
   const restartTimeoutRef = useRef<number | null>(null);
+  const noiseFilterReadyRef = useRef(false);
+  const transcriptionTimerActiveRef = useRef(false);
 
   onTranscriptRef.current = onTranscriptReady;
   soundRef.current = soundEnabled;
   hapticsRef.current = hapticsEnabled;
+
+  const startTranscriptionTimer = useCallback(() => {
+    if (transcriptionTimerActiveRef.current) {
+      console.timeEnd(TRANSCRIPTION_TIMER_LABEL);
+    }
+    transcriptionTimerActiveRef.current = true;
+    console.time(TRANSCRIPTION_TIMER_LABEL);
+  }, []);
+
+  const endTranscriptionTimer = useCallback(() => {
+    if (transcriptionTimerActiveRef.current) {
+      transcriptionTimerActiveRef.current = false;
+      console.timeEnd(TRANSCRIPTION_TIMER_LABEL);
+    }
+  }, []);
 
   const clearWakeTimer = useCallback(() => {
     if (wakeTimerRef.current !== null) {
@@ -112,12 +131,15 @@ export function useVoiceEngine({
   }, []);
 
   /**
-   * Requests microphone with browser DSP noise suppression enabled.
-   * Releases the MediaStream immediately after verifying constraints so
-   * SpeechRecognition can acquire the audio device without Android lockups.
+   * Primes microphone permissions & browser DSP noise suppression ONCE per session
+   * so subsequent taps start SpeechRecognition immediately with 0ms hardware setup delay.
    */
-  const primeMicrophoneWithNoiseSuppression = useCallback(async (): Promise<boolean> => {
+  const primeMicrophoneOnce = useCallback(async (): Promise<boolean> => {
+    if (noiseFilterReadyRef.current) {
+      return true;
+    }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      noiseFilterReadyRef.current = true;
       return true;
     }
     try {
@@ -128,6 +150,7 @@ export function useVoiceEngine({
           autoGainControl: true,
         },
       });
+      noiseFilterReadyRef.current = true;
       setNoiseFilterReady(true);
       stream.getTracks().forEach((track) => track.stop());
       return true;
@@ -152,6 +175,7 @@ export function useVoiceEngine({
       rec.onerror = null;
       rec.onresult = null;
       rec.onstart = null;
+      rec.onspeechstart = null;
       try {
         rec.abort();
       } catch {
@@ -182,6 +206,15 @@ export function useVoiceEngine({
       rec.onstart = () => {
         setIsListening(true);
         setMicError(null);
+        if (!continuous) {
+          startTranscriptionTimer();
+        }
+      };
+
+      rec.onspeechstart = () => {
+        if (continuous) {
+          startTranscriptionTimer();
+        }
       };
 
       rec.onresult = (event: SpeechRecognitionEventLike) => {
@@ -198,29 +231,31 @@ export function useVoiceEngine({
           }
         }
 
-        if (interim.trim()) {
-          setInterimTranscript(interim.trim());
+        // Instant visual feedback with partial speech
+        const livePreview = (finalChunk + interim).trim();
+        if (livePreview) {
+          setInterimTranscript(livePreview);
         }
 
         const cleanedFinal = finalChunk.trim();
         if (!cleanedFinal) return;
 
-        // Direct mode (Push-to-Talk or long-press contextual client)
+        // Direct mode (continuous = false): dispatch IMMEDIATELY on isFinal with zero artificial timeouts
         if (directModeRef.current) {
-          setInterimTranscript(cleanedFinal);
+          endTranscriptionTimer();
           const lockedClient = contextClientRef.current;
           directModeRef.current = false;
           contextClientRef.current = null;
           setContextClient(null);
           stopRecognitionInstance();
           onTranscriptRef.current(cleanedFinal, lockedClient);
-          // Resume active listening automatically if it was turned on
+
           if (activeModeRef.current) {
             restartTimeoutRef.current = window.setTimeout(() => {
               if (activeModeRef.current && !directModeRef.current) {
                 startRecognitionInstance(true);
               }
-            }, 900);
+            }, 100);
           }
           return;
         }
@@ -229,6 +264,7 @@ export function useVoiceEngine({
         if (activeModeRef.current) {
           const norm = normalizeWakeText(cleanedFinal);
           if (wakeArmedRef.current) {
+            endTranscriptionTimer();
             wakeArmedRef.current = false;
             setIsWakeArmed(false);
             clearWakeTimer();
@@ -240,10 +276,11 @@ export function useVoiceEngine({
           if (WAKE_WORD_REGEX.test(norm)) {
             const afterWake = cleanedFinal.replace(/\bcaser[oa]\b[,:.\s-]*/i, '').trim();
             if (afterWake.length >= 2) {
+              endTranscriptionTimer();
               setInterimTranscript('');
               onTranscriptRef.current(cleanedFinal, null);
             } else {
-              // User said only "Casero" -> arm for next phrase
+              endTranscriptionTimer();
               wakeArmedRef.current = true;
               setIsWakeArmed(true);
               playListenStartFeedback(soundRef.current, hapticsRef.current);
@@ -258,6 +295,7 @@ export function useVoiceEngine({
       };
 
       rec.onerror = (event: SpeechRecognitionErrorEventLike) => {
+        endTranscriptionTimer();
         if (event.error === 'aborted') return;
         if (event.error === 'no-speech') {
           if (directModeRef.current) {
@@ -293,6 +331,7 @@ export function useVoiceEngine({
       };
 
       rec.onend = () => {
+        endTranscriptionTimer();
         setIsListening(false);
         setInterimTranscript('');
         if (activeModeRef.current && !directModeRef.current) {
@@ -301,7 +340,7 @@ export function useVoiceEngine({
             if (activeModeRef.current && !directModeRef.current) {
               startRecognitionInstance(true);
             }
-          }, 450);
+          }, 120);
         }
       };
 
@@ -309,11 +348,19 @@ export function useVoiceEngine({
       try {
         rec.start();
       } catch {
+        endTranscriptionTimer();
         setMicError('No se pudo iniciar el reconocimiento de voz. Intenta de nuevo.');
         setIsListening(false);
       }
     },
-    [clearRestartTimer, clearWakeTimer, onWakeLockChange, stopRecognitionInstance]
+    [
+      clearRestartTimer,
+      clearWakeTimer,
+      endTranscriptionTimer,
+      onWakeLockChange,
+      startTranscriptionTimer,
+      stopRecognitionInstance,
+    ]
   );
 
   const startDirectListening = useCallback(
@@ -325,7 +372,7 @@ export function useVoiceEngine({
         return;
       }
 
-      const ok = await primeMicrophoneWithNoiseSuppression();
+      const ok = await primeMicrophoneOnce();
       if (!ok) return;
 
       directModeRef.current = true;
@@ -335,12 +382,14 @@ export function useVoiceEngine({
       setIsWakeArmed(false);
       clearWakeTimer();
       playListenStartFeedback(soundRef.current, hapticsRef.current);
+      // Direct command mode strictly uses continuous = false for immediate isFinal dispatch
       startRecognitionInstance(false);
     },
-    [clearWakeTimer, isSupported, primeMicrophoneWithNoiseSuppression, startRecognitionInstance]
+    [clearWakeTimer, isSupported, primeMicrophoneOnce, startRecognitionInstance]
   );
 
   const stopDirectListening = useCallback(() => {
+    endTranscriptionTimer();
     directModeRef.current = false;
     contextClientRef.current = null;
     setContextClient(null);
@@ -350,13 +399,14 @@ export function useVoiceEngine({
         if (activeModeRef.current && !directModeRef.current) {
           startRecognitionInstance(true);
         }
-      }, 300);
+      }, 100);
     }
-  }, [startRecognitionInstance, stopRecognitionInstance]);
+  }, [endTranscriptionTimer, startRecognitionInstance, stopRecognitionInstance]);
 
   const toggleActiveMode = useCallback(async () => {
     setMicError(null);
     if (activeModeRef.current) {
+      endTranscriptionTimer();
       activeModeRef.current = false;
       directModeRef.current = false;
       wakeArmedRef.current = false;
@@ -373,7 +423,7 @@ export function useVoiceEngine({
       return;
     }
 
-    const ok = await primeMicrophoneWithNoiseSuppression();
+    const ok = await primeMicrophoneOnce();
     if (!ok) return;
 
     activeModeRef.current = true;
@@ -384,9 +434,10 @@ export function useVoiceEngine({
     startRecognitionInstance(true);
   }, [
     clearWakeTimer,
+    endTranscriptionTimer,
     isSupported,
     onWakeLockChange,
-    primeMicrophoneWithNoiseSuppression,
+    primeMicrophoneOnce,
     startRecognitionInstance,
     stopRecognitionInstance,
   ]);
@@ -398,9 +449,10 @@ export function useVoiceEngine({
       activeModeRef.current = false;
       directModeRef.current = false;
       clearWakeTimer();
+      endTranscriptionTimer();
       stopRecognitionInstance();
     };
-  }, [clearWakeTimer, stopRecognitionInstance]);
+  }, [clearWakeTimer, endTranscriptionTimer, stopRecognitionInstance]);
 
   return {
     isSupported,

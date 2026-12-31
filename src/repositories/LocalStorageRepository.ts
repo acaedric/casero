@@ -396,7 +396,11 @@ export class LocalStorageRepository implements DataRepository {
     return { user, business, sellers: [seller], clients: [], transactions: [] };
   }
 
-  updateUserPassword(userId: string, passwordHash: string, passwordSalt: string): UserAccount {
+  updateUserPassword(
+    userId: string,
+    passwordHash: string | null,
+    passwordSalt: string | null
+  ): UserAccount {
     const db = this.readDb();
     const user = db.users.find((u) => u.id === userId);
     if (!user) throw new Error('Usuario no encontrado.');

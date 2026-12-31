@@ -1,17 +1,11 @@
 import { z } from 'zod';
-import type { VoiceCommand, VoiceContextPayload } from '../types/domain';
+import type { Client, VoiceCommand, VoiceContextPayload } from '../types/domain';
+import { matchClientLocally } from './localVoiceFastPath';
 
-const VoiceCommandSchema = z.object({
-  intent: z.enum([
-    'register_credit',
-    'register_payment',
-    'query_debt',
-    'navigate',
-    'needs_clarification',
-  ]),
-  clientId: z.string().nullable().optional(),
-  clientNameSpoken: z.string().nullable().optional(),
-  amountCents: z.number().int().positive().nullable().optional(),
+const CompactResultSchema = z.object({
+  action: z.enum(['credit', 'payment', 'query_debt', 'navigate', 'clarify']),
+  screen: z.enum(['home', 'clients', 'movements', 'sellers', 'profile']).nullable().optional(),
+  customer: z.string().nullable().optional(),
   items: z
     .array(
       z.object({
@@ -20,12 +14,7 @@ const VoiceCommandSchema = z.object({
       })
     )
     .default([]),
-  targetView: z.enum(['home', 'clients', 'movements', 'sellers', 'profile']).nullable().optional(),
-  queryScope: z.enum(['client', 'top_debtor', 'total']).nullable().optional(),
-  candidateClientIds: z.array(z.string()).default([]),
-  clarificationQuestion: z.string().nullable().optional(),
-  spokenSummary: z.string().default(''),
-  confidence: z.enum(['high', 'medium', 'low']).default('medium'),
+  amount: z.number().positive().nullable().optional(),
 });
 
 export class VoiceInterpretError extends Error {
@@ -37,12 +26,16 @@ export class VoiceInterpretError extends Error {
   }
 }
 
+const GEMINI_API_TIMER_LABEL = 'Casero:gemini-api';
+
 /**
- * Decoupled client service that calls the server-side Gemini interpreter route.
- * Never holds or sends API keys from the browser.
+ * Calls the ultra-lightweight Gemini endpoint with ONLY the transcript (no client list),
+ * then resolves exact/fuzzy client matches locally in the browser.
  */
 export async function interpretVoiceCommand(
-  payload: VoiceContextPayload
+  payload: VoiceContextPayload,
+  clients: Client[],
+  contextClient: Client | null
 ): Promise<VoiceCommand> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     throw new VoiceInterpretError(
@@ -51,23 +44,29 @@ export async function interpretVoiceCommand(
     );
   }
 
+  console.time(GEMINI_API_TIMER_LABEL);
   let response: Response;
+  let data: { result?: unknown; error?: string; message?: string } | null = null;
   try {
-    response = await fetch('/api/voice/interpret', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    throw new VoiceInterpretError(
-      'NETWORK_ERROR',
-      'No se pudo conectar con el servicio de voz. Revisa tu conexión o usa el registro manual.'
-    );
-  }
+    try {
+      response = await fetch('/api/voice/interpret', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      throw new VoiceInterpretError(
+        'NETWORK_ERROR',
+        'No se pudo conectar con el servicio de voz. Revisa tu conexión o usa el registro manual.'
+      );
+    }
 
-  const data = (await response.json().catch(() => null)) as
-    | { command?: unknown; error?: string; message?: string }
-    | null;
+    data = (await response.json().catch(() => null)) as
+      | { result?: unknown; error?: string; message?: string }
+      | null;
+  } finally {
+    console.timeEnd(GEMINI_API_TIMER_LABEL);
+  }
 
   if (!response.ok) {
     throw new VoiceInterpretError(
@@ -76,7 +75,7 @@ export async function interpretVoiceCommand(
     );
   }
 
-  const parsed = VoiceCommandSchema.safeParse(data?.command);
+  const parsed = CompactResultSchema.safeParse(data?.result);
   if (!parsed.success) {
     throw new VoiceInterpretError(
       'VALIDATION_ERROR',
@@ -84,5 +83,110 @@ export async function interpretVoiceCommand(
     );
   }
 
-  return parsed.data;
+  const { action, screen, customer, items, amount } = parsed.data;
+  const amountCents =
+    typeof amount === 'number' && Number.isFinite(amount) && amount > 0
+      ? Math.round(amount * 100)
+      : null;
+
+  if (action === 'navigate' && screen) {
+    return {
+      intent: 'navigate',
+      targetView: screen,
+      items: [],
+      candidateClientIds: [],
+      spokenSummary: '',
+      confidence: 'high',
+    };
+  }
+
+  const spokenCustomer = customer?.trim() || null;
+
+  if (action === 'query_debt') {
+    if (spokenCustomer === 'total') {
+      return {
+        intent: 'query_debt',
+        queryScope: 'total',
+        items: [],
+        candidateClientIds: [],
+        spokenSummary: '',
+        confidence: 'high',
+      };
+    }
+    if (spokenCustomer === 'top_debtor') {
+      return {
+        intent: 'query_debt',
+        queryScope: 'top_debtor',
+        items: [],
+        candidateClientIds: [],
+        spokenSummary: '',
+        confidence: 'high',
+      };
+    }
+
+    const matched = spokenCustomer ? matchClientLocally(clients, spokenCustomer) : null;
+    const resolvedId = matched?.client?.id ?? (!spokenCustomer ? contextClient?.id ?? null : null);
+    const candidateIds = matched?.candidates.map((c) => c.id) ?? [];
+
+    return {
+      intent: 'query_debt',
+      queryScope: 'client',
+      clientId: resolvedId,
+      clientNameSpoken: spokenCustomer,
+      items: [],
+      candidateClientIds: resolvedId ? [] : candidateIds,
+      clarificationQuestion:
+        !resolvedId && candidateIds.length > 1
+          ? `Tengo varios clientes parecidos a «${spokenCustomer}». ¿A quién te refieres?`
+          : null,
+      spokenSummary: '',
+      confidence: resolvedId ? 'high' : 'medium',
+    };
+  }
+
+  if (action === 'credit' || action === 'payment') {
+    let resolvedClientId: string | null = null;
+    let candidateIds: string[] = [];
+    let clarificationQuestion: string | null = null;
+
+    if (spokenCustomer) {
+      const matched = matchClientLocally(clients, spokenCustomer);
+      if (matched.client) {
+        resolvedClientId = matched.client.id;
+      } else if (matched.candidates.length > 1) {
+        candidateIds = matched.candidates.map((c) => c.id);
+        clarificationQuestion = `Encontré varios clientes parecidos a «${spokenCustomer}». ¿Con quién lo registro?`;
+      } else {
+        clarificationQuestion = `No encontré a «${spokenCustomer}» en tus clientes. ¿Con quién lo anoto?`;
+      }
+    } else if (contextClient) {
+      resolvedClientId = contextClient.id;
+    }
+
+    return {
+      intent: action === 'credit' ? 'register_credit' : 'register_payment',
+      clientId: resolvedClientId,
+      clientNameSpoken: spokenCustomer,
+      amountCents,
+      items,
+      candidateClientIds: candidateIds,
+      clarificationQuestion,
+      spokenSummary: '',
+      confidence: resolvedClientId && amountCents ? 'high' : 'medium',
+    };
+  }
+
+  // clarify fallback
+  const fuzzy = spokenCustomer ? matchClientLocally(clients, spokenCustomer) : null;
+  return {
+    intent: 'needs_clarification',
+    clientId: fuzzy?.client?.id ?? contextClient?.id ?? null,
+    clientNameSpoken: spokenCustomer,
+    amountCents,
+    items,
+    candidateClientIds: fuzzy?.candidates.map((c) => c.id) ?? [],
+    clarificationQuestion: 'No entendí con claridad el comando. ¿Puedes repetirlo o elegir un cliente?',
+    spokenSummary: '',
+    confidence: 'low',
+  };
 }

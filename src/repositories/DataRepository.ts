@@ -62,7 +62,11 @@ export interface DataRepository {
     passwordSalt: string;
     plan?: PlanTier;
   }): WorkspaceSnapshot;
-  updateUserPassword(userId: string, passwordHash: string, passwordSalt: string): UserAccount;
+  updateUserPassword(
+    userId: string,
+    passwordHash: string | null,
+    passwordSalt: string | null
+  ): UserAccount;
 
   getWorkspace(userId: string): WorkspaceSnapshot | null;
 
