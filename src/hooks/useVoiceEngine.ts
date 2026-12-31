@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  WAKE_WORD_DISPLAY,
+  detectWakeWord,
+  stripLeadingWakeWord,
+} from '../config/voiceAgent';
 import type { Client } from '../types/domain';
 import { playListenStartFeedback } from '../utils/audio';
 
@@ -52,15 +57,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-const WAKE_WORD_REGEX = /\bcaser[oa]\b/i;
-const TRANSCRIPTION_TIMER_LABEL = 'Casero:transcripcion';
-
-function normalizeWakeText(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
+const TRANSCRIPTION_TIMER_LABEL = `${WAKE_WORD_DISPLAY}:transcripcion`;
 
 interface UseVoiceEngineOptions {
   soundEnabled: boolean;
@@ -240,6 +237,16 @@ export function useVoiceEngine({
         const cleanedFinal = finalChunk.trim();
         if (!cleanedFinal) return;
 
+        const wake = detectWakeWord(cleanedFinal);
+        console.debug(`[${WAKE_WORD_DISPLAY}:mic]`, {
+          raw: cleanedFinal,
+          normalized: wake.normalized,
+          wakeMatched: wake.matched,
+          matchedPhrase: wake.matchedPhrase,
+          command: wake.command,
+          mode: directModeRef.current ? 'direct' : activeModeRef.current ? 'active' : 'idle',
+        });
+
         // Direct mode (continuous = false): dispatch IMMEDIATELY on isFinal with zero artificial timeouts
         if (directModeRef.current) {
           endTranscriptionTimer();
@@ -248,7 +255,9 @@ export function useVoiceEngine({
           contextClientRef.current = null;
           setContextClient(null);
           stopRecognitionInstance();
-          onTranscriptRef.current(cleanedFinal, lockedClient);
+          const commandToSend =
+            (wake.matched ? wake.command : stripLeadingWakeWord(cleanedFinal)) || cleanedFinal;
+          onTranscriptRef.current(commandToSend, lockedClient);
 
           if (activeModeRef.current) {
             restartTimeoutRef.current = window.setTimeout(() => {
@@ -260,25 +269,25 @@ export function useVoiceEngine({
           return;
         }
 
-        // Active wake-word mode ("Casero")
+        // Active wake-word mode (centralized WAKE_WORD_DISPLAY / WAKE_WORD_ALIASES)
         if (activeModeRef.current) {
-          const norm = normalizeWakeText(cleanedFinal);
           if (wakeArmedRef.current) {
             endTranscriptionTimer();
             wakeArmedRef.current = false;
             setIsWakeArmed(false);
             clearWakeTimer();
             setInterimTranscript('');
-            onTranscriptRef.current(cleanedFinal, null);
+            const commandToSend =
+              (wake.matched ? wake.command : stripLeadingWakeWord(cleanedFinal)) || cleanedFinal;
+            onTranscriptRef.current(commandToSend, null);
             return;
           }
 
-          if (WAKE_WORD_REGEX.test(norm)) {
-            const afterWake = cleanedFinal.replace(/\bcaser[oa]\b[,:.\s-]*/i, '').trim();
-            if (afterWake.length >= 2) {
+          if (wake.matched) {
+            if (wake.command.length >= 2) {
               endTranscriptionTimer();
               setInterimTranscript('');
-              onTranscriptRef.current(cleanedFinal, null);
+              onTranscriptRef.current(wake.command, null);
             } else {
               endTranscriptionTimer();
               wakeArmedRef.current = true;

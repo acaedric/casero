@@ -1,3 +1,4 @@
+import { stripLeadingWakeWord } from '../config/voiceAgent';
 import type { AppView, Client, VoiceCommand } from '../types/domain';
 import { normalizeSearch } from '../utils/format';
 
@@ -213,11 +214,6 @@ export function matchClientLocally(
   };
 }
 
-function stripWakeWord(raw: string): string {
-  return raw
-    .replace(/^\s*(?:oye\s+|hola\s+)?caser[oa]\b[,:.\s-]*/i, '')
-    .trim();
-}
 
 function parseSpokenInteger(token: string): number | null {
   if (/^\d+$/.test(token)) return Number.parseInt(token, 10);
@@ -334,7 +330,7 @@ export function tryLocalFastPath(
   contextClient: Client | null,
   clients: Client[]
 ): LocalFastPathResult | null {
-  const stripped = stripWakeWord(transcript);
+  const stripped = stripLeadingWakeWord(transcript);
   const norm = normalizeSearch(stripped)
     .replace(/[?!;:]/g, '')
     .replace(/(?<!\d)[.,]|[.,](?!\d)/g, '')

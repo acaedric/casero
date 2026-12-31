@@ -4,7 +4,13 @@ export type AppView = 'home' | 'clients' | 'movements' | 'sellers' | 'profile';
 
 export type TransactionType = 'credit' | 'payment';
 
-export type TransactionSource = 'voice' | 'manual';
+export type TransactionSource = 'voice' | 'manual' | 'initial_balance';
+
+export interface BulkBalanceEntry {
+  clientName: string;
+  amountCents: number;
+  note: string;
+}
 
 export interface UserAccount {
   id: string;
@@ -132,4 +138,48 @@ export interface UndoToastState {
   createdAt: number;
 }
 
-export type LimitReason = 'clients' | 'sellers' | 'csv_export' | 'general';
+export type LimitReason = 'clients' | 'sellers' | 'csv_export' | 'drive_backup' | 'general';
+
+export type DriveConnectionStatus = 'disconnected' | 'connected' | 'expired';
+
+export type DriveBackupMode = 'google' | 'demo';
+
+export type DriveBackupRecordStatus = 'saved' | 'pending' | 'error';
+
+export interface DriveBackupHistoryItem {
+  /** Local calendar date YYYY-MM-DD */
+  dateKey: string;
+  fileName: string;
+  fileId: string | null;
+  movementsCount: number;
+  totalCreditsCents: number;
+  totalPaymentsCents: number;
+  netCents: number;
+  status: DriveBackupRecordStatus;
+  updatedAt: string;
+  errorMessage?: string | null;
+  mode: DriveBackupMode;
+}
+
+export interface DriveBackupBusinessConfig {
+  mode: DriveBackupMode;
+  customClientId: string;
+  connectedEmail: string | null;
+  connectedName: string | null;
+  wasConnected: boolean;
+  autoBackupEnabled: boolean;
+  /** Suggested daily close time in 24h HH:mm format, default "22:00" */
+  closeTime: string;
+  lastBackupAt: string | null;
+  rootFolderId: string | null;
+  businessFolderId: string | null;
+  /** Maps YYYY-MM-DD -> Google Drive fileId to update in place without duplicates */
+  fileIdByDate: Record<string, string>;
+  /** Maps YYYY-MM-DD -> ISO timestamp of last successful upload */
+  lastSyncedAtByDate: Record<string, string>;
+  /** Dates awaiting upload (due to offline or expired session) */
+  pendingDates: string[];
+  /** Latest 7 daily backup records */
+  history: DriveBackupHistoryItem[];
+}
+

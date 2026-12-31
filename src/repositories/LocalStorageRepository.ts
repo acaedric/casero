@@ -1,4 +1,5 @@
 import { SEED_ACCOUNT_CONFIG } from '../config/plans';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import type {
   Business,
   Client,
@@ -87,7 +88,7 @@ function buildSeedDb(): LocalDbSchema {
         hasPin: false,
         calibration: {
           samplePhrases: [
-            'Casero, fía a Carmen 6 soles con cincuenta',
+            `${WAKE_WORD_DISPLAY}, fía a Carmen 6 soles con cincuenta`,
             'Anota un sol de pan y una leche azul',
           ],
           glossary: ['leche pura vida', 'leche azul', 'pan francés', 'gaseosita', 'inca kola', 'agua cielo'],
@@ -175,7 +176,7 @@ function buildSeedDb(): LocalDbSchema {
           { name: 'huevos', quantity: 10 },
         ],
         note: '',
-        rawTranscript: 'Casero, fía a Don Lucho 12 soles de pan, mantequilla y huevos',
+        rawTranscript: `${WAKE_WORD_DISPLAY}, fía a Don Lucho 12 soles de pan, mantequilla y huevos`,
         source: 'voice',
         reversedAt: null,
         reversedBySellerId: null,
@@ -210,7 +211,7 @@ function buildSeedDb(): LocalDbSchema {
         amountCents: 500,
         items: [],
         note: 'Abono en efectivo',
-        rawTranscript: 'Casero, Don Lucho abonó 5 soles',
+        rawTranscript: `${WAKE_WORD_DISPLAY}, Don Lucho abonó 5 soles`,
         source: 'voice',
         reversedAt: null,
         reversedBySellerId: null,

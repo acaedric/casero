@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Lock, Mic, Plus, Trash2 } from 'lucide-react';
 import { PLAN_CONFIGS } from '../config/plans';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import type { Business, LimitReason, Seller } from '../types/domain';
 import { generateSalt, hashSecret } from '../utils/security';
 
@@ -19,9 +20,9 @@ interface SellersViewProps {
 }
 
 const CALIBRATION_PROMPTS = [
-  'Casero, fía a Carmen 6 soles con cincuenta, 1 leche pura vida y 1 tableta de chocolate.',
-  'Casero, anota 2 soles de pan francés y una gaseosita.',
-  'Casero, muestra clientes.',
+  `${WAKE_WORD_DISPLAY}, fía a Carmen 6 soles con cincuenta, 1 leche pura vida y 1 tableta de chocolate.`,
+  `${WAKE_WORD_DISPLAY}, anota 2 soles de pan francés y una gaseosita.`,
+  `${WAKE_WORD_DISPLAY}, muestra clientes.`,
 ];
 
 export const SellersView: React.FC<SellersViewProps> = ({

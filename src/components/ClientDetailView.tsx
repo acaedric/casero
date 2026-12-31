@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import type { Client, Seller, Transaction } from '../types/domain';
 import { calculateClientBalanceCents, formatSoles } from '../utils/currency';
-import { formatItemsSummary, formatRelativeDate } from '../utils/format';
+import {
+  formatItemsSummary,
+  formatRelativeDate,
+  formatTransactionSource,
+} from '../utils/format';
 
 interface ClientDetailViewProps {
   client: Client;
@@ -217,7 +221,7 @@ export const ClientDetailView: React.FC<ClientDetailViewProps> = ({
                       <p className="text-xs text-[#6B7280]">
                         {formatRelativeDate(tx.createdAt)}
                         <span className="mx-1.5" aria-hidden="true">·</span>
-                        {tx.source === 'voice' ? 'Voz' : 'Manual'}
+                        {formatTransactionSource(tx.source)}
                         {seller ? ` · ${seller.name}` : ''}
                       </p>
                     </div>

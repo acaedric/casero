@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, X } from 'lucide-react';
 import { PLAN_CONFIGS } from '../config/plans';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import type { LimitReason } from '../types/domain';
 
 interface UpgradeModalProps {
@@ -14,6 +15,7 @@ const REASON_COPY: Record<LimitReason, string> = {
   clients: `Alcanzaste el límite de ${PLAN_CONFIGS.FREE.maxClients} clientes del Plan Gratuito.`,
   sellers: `El Plan Gratuito incluye ${PLAN_CONFIGS.FREE.maxSellers} vendedor y no incluye calibración vocal por perfil.`,
   csv_export: 'La exportación CSV de movimientos está disponible en el Plan Pro.',
+  drive_backup: 'El respaldo diario automático en Google Drive es exclusivo del Plan Pro.',
   general: 'Mejora al Plan Pro para quitar los límites de tu negocio.',
 };
 
@@ -40,7 +42,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold text-[#0D6E52]">Casero Pro</p>
+            <p className="text-xs font-semibold text-[#0D6E52]">{WAKE_WORD_DISPLAY} Pro</p>
             <h2 className="font-display text-xl font-bold text-[#111827] mt-0.5">
               Pasa al Plan Pro
             </h2>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -67,7 +68,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                   Desliza y elige <strong className="text-[#111827]">Agregar a inicio</strong>.
                 </li>
                 <li>
-                  Confirma con <strong className="text-[#111827]">Agregar</strong> para usar Casero como app.
+                  Confirma con <strong className="text-[#111827]">Agregar</strong> para usar {WAKE_WORD_DISPLAY} como app.
                 </li>
               </ol>
               <button

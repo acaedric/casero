@@ -41,3 +41,9 @@ export function formatItemsSummary(items: { name: string; quantity: number }[]):
     })
     .join(', ');
 }
+
+export function formatTransactionSource(source: 'voice' | 'manual' | 'initial_balance'): string {
+  if (source === 'voice') return 'Voz';
+  if (source === 'initial_balance') return 'Saldo inicial';
+  return 'Manual';
+}

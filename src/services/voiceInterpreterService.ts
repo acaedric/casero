@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import type { Client, VoiceCommand, VoiceContextPayload } from '../types/domain';
 import { matchClientLocally } from './localVoiceFastPath';
 
@@ -26,7 +27,7 @@ export class VoiceInterpretError extends Error {
   }
 }
 
-const GEMINI_API_TIMER_LABEL = 'Casero:gemini-api';
+const GEMINI_API_TIMER_LABEL = `${WAKE_WORD_DISPLAY}:gemini-api`;
 
 /**
  * Calls the ultra-lightweight Gemini endpoint with ONLY the transcript (no client list),

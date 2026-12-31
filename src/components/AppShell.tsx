@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { PLAN_CONFIGS } from '../config/plans';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import type { AppView, Business, Seller } from '../types/domain';
 import { OfflineBanner } from './OfflineBanner';
 
@@ -62,12 +63,12 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div className="px-6 pt-6 pb-5 flex items-center gap-3">
           <img
             src="/icon.svg"
-            alt="Casero"
+            alt={WAKE_WORD_DISPLAY}
             className="w-8 h-8 rounded-lg shrink-0"
           />
           <div className="min-w-0">
             <span className="font-display text-lg font-bold tracking-tight text-[#111827] block leading-none truncate">
-              Casero
+              {WAKE_WORD_DISPLAY}
             </span>
             <span className="text-xs text-[#6B7280] block mt-1 truncate">
               {business.name} · {plan.shortLabel}
@@ -144,7 +145,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   ? 'Te escucho...'
                   : isActiveVoiceMode
                     ? 'Escucha activa'
-                    : 'Activar "Casero"'}
+                    : `Activar "${WAKE_WORD_DISPLAY}"`}
               </span>
             </span>
             <span
@@ -169,7 +170,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={() => onNavigate('home')}
             className="flex items-center gap-2.5 min-w-0 cursor-pointer"
           >
-            <img src="/icon.svg" alt="Casero" className="w-7 h-7 rounded-lg shrink-0" />
+            <img src="/icon.svg" alt={WAKE_WORD_DISPLAY} className="w-7 h-7 rounded-lg shrink-0" />
             <span className="font-display text-base font-bold tracking-tight text-[#111827] truncate">
               {business.name}
             </span>
@@ -203,7 +204,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         <button
           type="button"
           onClick={onOpenVoiceMic}
-          aria-label="Hablar con Casero"
+          aria-label={`Hablar con ${WAKE_WORD_DISPLAY}`}
           className={`fixed z-40 right-4 bottom-20 md:right-8 md:bottom-8 w-14 h-14 md:w-16 md:h-16 rounded-full flex items-center justify-center shadow-lg transition-transform active:scale-95 cursor-pointer ${
             isDirectListening || isWakeArmed
               ? 'bg-[#B45309] text-white ring-4 ring-[#B45309]/25'

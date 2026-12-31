@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Loader2, Mic, MicOff, Send, X } from 'lucide-react';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import type { Client, VoiceCommand } from '../types/domain';
 import { formatSoles } from '../utils/currency';
 
@@ -54,7 +55,7 @@ export const VoiceOverlaySheet: React.FC<VoiceOverlaySheetProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Asistente de voz Casero"
+        aria-label={`Asistente de voz ${WAKE_WORD_DISPLAY}`}
         onClick={(e) => e.stopPropagation()}
         className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#E5E7EB] p-6 pb-safe space-y-5"
       >
@@ -65,7 +66,7 @@ export const VoiceOverlaySheet: React.FC<VoiceOverlaySheetProps> = ({
             <p className="text-xs font-medium text-[#0D6E52]">
               {sheet.contextClient
                 ? `Cliente fijado: ${sheet.contextClient.name}`
-                : 'Casero · Voz'}
+                : `${WAKE_WORD_DISPLAY} · Voz`}
             </p>
             <h2 className="font-display text-lg font-semibold text-[#111827] mt-0.5">
               {sheet.status === 'listening' && 'Te escucho...'}

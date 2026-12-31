@@ -1,10 +1,12 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import { WAKE_WORD_DISPLAY } from './src/config/voiceAgent';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -35,7 +37,7 @@ const CompactVoiceResponseSchema = z.object({
   amount: z.number().finite().positive().max(1_000_000).nullable().optional(),
 });
 
-const MINIMAL_SYSTEM_INSTRUCTION = `Extractor JSON para bodega en Perú (S/). Ignora "Casero". Nunca calcules saldos.
+const MINIMAL_SYSTEM_INSTRUCTION = `Eres ${WAKE_WORD_DISPLAY}, extractor JSON para bodega en Perú (S/). Ignora "${WAKE_WORD_DISPLAY}" y saludos previos. Nunca calcules saldos.
 action: credit (fiar/anotar/apuntar), payment (pagó/abonó/canceló), query_debt (cuánto debe/quién debe más/total), navigate (abrir vista), clarify (ruido o falta dato).
 screen: home|clients|movements|sellers|profile|null.
 customer: nombre/apodo/descripción del cliente tal como se dijo, "top_debtor" (quién debe más), "total" (cuánto me deben en total), o null.
@@ -135,7 +137,7 @@ async function startServer() {
 
     const { transcript, hasActiveClient } = parsed.data;
     const compactInput = hasActiveClient ? `[cliente_fijado] ${transcript}` : transcript;
-    const timerLabel = `Casero:server-gemini:${Date.now()}`;
+    const timerLabel = `${WAKE_WORD_DISPLAY}:server-gemini:${Date.now()}`;
     console.time(timerLabel);
 
     try {
@@ -235,10 +237,16 @@ async function startServer() {
     }
   });
 
+  const httpServer = http.createServer(app);
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: { server: httpServer },
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -250,8 +258,8 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Casero server running on http://0.0.0.0:${PORT}`);
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`${WAKE_WORD_DISPLAY} server running on http://0.0.0.0:${PORT}`);
   });
 }
 

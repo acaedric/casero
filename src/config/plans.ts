@@ -8,6 +8,7 @@ export interface PlanConfig {
   maxClients: number | null; // null = unlimited
   maxSellers: number | null; // null = unlimited
   canExportCsv: boolean;
+  canDriveBackup: boolean;
   hasVoiceCalibration: boolean;
   cloudSyncReady: boolean;
   historyDaysLabel: string;
@@ -24,6 +25,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     maxClients: 15,
     maxSellers: 1,
     canExportCsv: false,
+    canDriveBackup: false,
     hasVoiceCalibration: false,
     cloudSyncReady: false,
     historyDaysLabel: 'Historial local básico',
@@ -43,16 +45,17 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     maxClients: null,
     maxSellers: null,
     canExportCsv: true,
+    canDriveBackup: true,
     hasVoiceCalibration: true,
     cloudSyncReady: true,
-    historyDaysLabel: 'Historial completo y exportación CSV',
+    historyDaysLabel: 'Historial completo, exportación CSV y Google Drive',
     description: 'Para bodegas y puestos con alto movimiento y varios vendedores en mostrador.',
     features: [
       'Clientes ilimitados',
       'Múltiples vendedores con PIN opcional',
       'Calibración vocal ligera y glosario por vendedor',
+      'Respaldo diario automático en Google Drive',
       'Exportación CSV y respaldo completo',
-      'Preparado para sincronización multi-dispositivo (Fase 2)',
     ],
   },
 };

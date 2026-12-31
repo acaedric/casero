@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Casero — Fiados por voz',
-          short_name: 'Casero',
+          name: 'Kipu — Fiados por voz',
+          short_name: 'Kipu',
           description: 'Control de fiados y pagos por voz para bodegas y puestos de mercado en Perú.',
           theme_color: '#F8F9FA',
           background_color: '#F8F9FA',

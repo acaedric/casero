@@ -8,6 +8,7 @@ import {
   Send,
 } from 'lucide-react';
 import { PLAN_CONFIGS } from '../config/plans';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import type { AppView, Business, Client, Seller, Transaction } from '../types/domain';
 import {
   calculateAllBalancesMap,
@@ -39,8 +40,8 @@ interface HomeViewProps {
 }
 
 const EXAMPLE_COMMANDS = [
-  'Casero, fía a Carmen 6 soles con cincuenta, los productos son 1 leche pura vida y 1 tableta de chocolate',
-  'Casero, muestra clientes',
+  `${WAKE_WORD_DISPLAY}, fía a Carmen 6 soles con cincuenta, los productos son 1 leche pura vida y 1 tableta de chocolate`,
+  `${WAKE_WORD_DISPLAY}, muestra clientes`,
 ];
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -166,7 +167,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* Voice Agent Panel ("Casero") */}
+          {/* Voice Agent Panel */}
           <div className="rounded-3xl bg-white border border-[#E5E7EB] p-6 sm:p-8 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -191,7 +192,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <Ear className="w-4 h-4 shrink-0" />
-                  <span className="whitespace-nowrap">Escucha activa (Casero)</span>
+                  <span className="whitespace-nowrap">Escucha activa ({WAKE_WORD_DISPLAY})</span>
                 </span>
                 <span
                   className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${
@@ -225,8 +226,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   : isDirectListening
                     ? 'Escuchando... pulsa para detener'
                     : isWakeArmed
-                      ? 'Casero te escucha...'
-                      : 'Toca y habla con Casero'}
+                      ? `${WAKE_WORD_DISPLAY} te escucha...`
+                      : `Toca y habla con ${WAKE_WORD_DISPLAY}`}
               </span>
             </button>
 
@@ -242,7 +243,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {isActiveVoiceMode && (
               <p className="text-xs text-[#0D6E52]">
-                Di «Casero» seguido de tu pedido mientras la app esté abierta.
+                Di «{WAKE_WORD_DISPLAY}» seguido de tu pedido mientras la app esté abierta.
                 {isWakeLocked ? ' Pantalla mantenida encendida.' : ''}
               </p>
             )}
@@ -254,7 +255,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 value={commandInput}
                 onChange={(e) => setCommandInput(e.target.value)}
                 placeholder="O escribe: fía a Carmen 6.50..."
-                aria-label="Escribir comando para Casero"
+                aria-label={`Escribir comando para ${WAKE_WORD_DISPLAY}`}
                 className="flex-1 min-w-0 rounded-xl border border-[#E5E7EB] bg-[#F8F9FA] px-4 py-2.5 text-sm text-[#111827] placeholder:text-[#9CA3AF] min-h-[46px] focus:outline-none focus:border-[#0D6E52] focus:bg-white transition-colors"
               />
               <button

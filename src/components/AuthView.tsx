@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { SEED_ACCOUNT_CONFIG } from '../config/plans';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import { repository } from '../repositories/LocalStorageRepository';
 import { fetchSeedPasswordStatus, verifyServerSeedPassword } from '../services/authService';
 import type { SessionState } from '../types/domain';
@@ -180,10 +181,10 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
     <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-3xl bg-white border border-[#E5E7EB] p-7 sm:p-8 space-y-6">
         <div className="flex items-center gap-3">
-          <img src="/icon.svg" alt="Casero" className="w-10 h-10 rounded-xl" />
+          <img src="/icon.svg" alt={WAKE_WORD_DISPLAY} className="w-10 h-10 rounded-xl" />
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#111827] leading-none">
-              Casero
+              {WAKE_WORD_DISPLAY}
             </h1>
             <p className="text-xs text-[#6B7280] mt-1">Control de fiados por voz</p>
           </div>

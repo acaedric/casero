@@ -1,10 +1,33 @@
 import React, { useMemo, useState } from 'react';
-import { Download, RotateCcw, Search } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Cloud,
+  CloudUpload,
+  Download,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
 import { PLAN_CONFIGS } from '../config/plans';
-import type { Business, Client, LimitReason, Seller, Transaction } from '../types/domain';
+import type {
+  Business,
+  Client,
+  DriveBackupMode,
+  DriveConnectionStatus,
+  LimitReason,
+  Seller,
+  Transaction,
+} from '../types/domain';
 import { formatSoles } from '../utils/currency';
 import { exportTransactionsToCsv } from '../utils/csv';
-import { formatItemsSummary, formatRelativeDate, normalizeSearch } from '../utils/format';
+import {
+  formatItemsSummary,
+  formatRelativeDate,
+  formatTransactionSource,
+  normalizeSearch,
+} from '../utils/format';
 
 interface MovementsViewProps {
   business: Business;
@@ -14,6 +37,14 @@ interface MovementsViewProps {
   onOpenClient: (clientId: string) => void;
   onReverseTransaction: (transactionId: string) => void;
   onRequireUpgrade: (reason: LimitReason) => void;
+  onOpenBulkBalances: () => void;
+  driveStatus?: {
+    connectionStatus: DriveConnectionStatus;
+    pendingCount: number;
+    isSyncing: boolean;
+    mode: DriveBackupMode;
+  };
+  onDriveAction?: (action: 'backup' | 'reconnect' | 'configure') => void;
 }
 
 export const MovementsView: React.FC<MovementsViewProps> = ({
@@ -24,11 +55,15 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
   onOpenClient,
   onReverseTransaction,
   onRequireUpgrade,
+  onOpenBulkBalances,
+  driveStatus,
+  onDriveAction,
 }) => {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'credit' | 'payment'>('all');
   const [sellerFilter, setSellerFilter] = useState<string>('all');
   const [confirmReverseId, setConfirmReverseId] = useState<string | null>(null);
+  const [driveQuickMenuOpen, setDriveQuickMenuOpen] = useState(false);
 
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const sellerMap = useMemo(() => new Map(sellers.map((s) => [s.id, s])), [sellers]);
@@ -43,7 +78,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
       const clientName = clientMap.get(tx.clientId)?.name ?? '';
       const itemsText = formatItemsSummary(tx.items);
       const haystack = normalizeSearch(
-        `${clientName} ${itemsText} ${tx.note} ${tx.rawTranscript ?? ''}`
+        `${clientName} ${itemsText} ${tx.note} ${tx.rawTranscript ?? ''} ${formatTransactionSource(tx.source)}`
       );
       return haystack.includes(q);
     });
@@ -72,10 +107,101 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827]">
-            Movimientos
-          </h1>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827]">
+              Movimientos
+            </h1>
+
+            {plan.canDriveBackup && driveStatus && onDriveAction && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (driveStatus.isSyncing) return;
+                    if (driveStatus.connectionStatus === 'disconnected') {
+                      onDriveAction('configure');
+                      return;
+                    }
+                    setDriveQuickMenuOpen((prev) => !prev);
+                  }}
+                  aria-expanded={driveQuickMenuOpen}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium min-h-[32px] whitespace-nowrap transition-colors cursor-pointer ${
+                    driveStatus.isSyncing
+                      ? 'border-[#E5E7EB] bg-white text-[#4B5563]'
+                      : driveStatus.connectionStatus === 'expired'
+                        ? 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7]'
+                        : driveStatus.connectionStatus === 'connected' && driveStatus.pendingCount > 0
+                          ? 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]'
+                          : driveStatus.connectionStatus === 'connected'
+                            ? 'border-[#D1FAE5] bg-[#EBF5F1] text-[#0D6E52] hover:bg-[#D9EFE6]'
+                            : 'border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827] hover:bg-[#F1F3F5]'
+                  }`}
+                >
+                  {driveStatus.isSyncing ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>Respaldando...</span>
+                    </>
+                  ) : driveStatus.connectionStatus === 'expired' ? (
+                    <>
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>Reconectar Drive</span>
+                    </>
+                  ) : driveStatus.connectionStatus === 'connected' && driveStatus.pendingCount > 0 ? (
+                    <>
+                      <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+                      <span>Respaldo pendiente</span>
+                    </>
+                  ) : driveStatus.connectionStatus === 'connected' ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Drive al día{driveStatus.mode === 'demo' ? ' · Demo' : ''}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Cloud className="w-3.5 h-3.5 shrink-0" />
+                      <span>Activar Drive</span>
+                    </>
+                  )}
+                </button>
+
+                {driveQuickMenuOpen && driveStatus.connectionStatus !== 'disconnected' && (
+                  <div className="absolute left-0 top-full mt-1.5 z-30 w-56 rounded-2xl bg-white border border-[#E5E7EB] shadow-lg p-1.5 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDriveQuickMenuOpen(false);
+                        onDriveAction(
+                          driveStatus.connectionStatus === 'expired' ? 'reconnect' : 'backup'
+                        );
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#0D6E52] hover:bg-[#EBF5F1] min-h-[40px] flex items-center gap-2 cursor-pointer"
+                    >
+                      <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {driveStatus.connectionStatus === 'expired'
+                          ? 'Reconectar y respaldar'
+                          : 'Respaldar ahora'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDriveQuickMenuOpen(false);
+                        onDriveAction('configure');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-[#4B5563] hover:bg-[#F1F3F5] hover:text-[#111827] min-h-[40px] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Cloud className="w-3.5 h-3.5 shrink-0" />
+                      <span>Configurar en Perfil / Plan</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <p className="text-sm text-[#6B7280] mt-1 tabular-nums">
             Fiado {formatSoles(totals.credits)}
             <span className="mx-2" aria-hidden="true">·</span>
@@ -85,14 +211,26 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] hover:bg-[#F1F3F5] min-h-[44px] whitespace-nowrap self-start sm:self-auto cursor-pointer"
-        >
-          <Download className="w-4 h-4" />
-          <span>Exportar CSV{!plan.canExportCsv ? ' (Pro)' : ''}</span>
-        </button>
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full sm:w-auto shrink-0">
+          <button
+            type="button"
+            onClick={onOpenBulkBalances}
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-[#0D6E52] px-3 sm:px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0A5942] active:scale-[0.99] transition min-h-[46px] sm:min-h-[44px] whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden">Cargar saldos</span>
+            <span className="hidden sm:inline">Cargar saldos iniciales</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-[#E5E7EB] bg-white px-3 sm:px-4 py-2.5 text-sm font-medium text-[#111827] hover:bg-[#F1F3F5] min-h-[46px] sm:min-h-[44px] whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            <span className="truncate">Exportar CSV{!plan.canExportCsv ? ' (Pro)' : ''}</span>
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -104,7 +242,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar cliente, producto o frase..."
-            className="w-full rounded-xl border border-[#E5E7EB] bg-white pl-10 pr-4 py-2.5 text-sm text-[#111827] placeholder:text-[#9CA3AF] min-h-[44px] focus:outline-none focus:border-[#0D6E52]"
+            className="w-full rounded-xl border border-[#E5E7EB] bg-white pl-10 pr-4 py-2.5 text-base sm:text-sm text-[#111827] placeholder:text-[#9CA3AF] min-h-[44px] focus:outline-none focus:border-[#0D6E52]"
           />
         </div>
 
@@ -184,7 +322,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                       <span className="text-xs text-[#6B7280]">
                         {isCredit ? 'Fiado' : 'Pago'}
                         <span className="mx-1.5" aria-hidden="true">·</span>
-                        {tx.source === 'voice' ? 'Voz' : 'Manual'}
+                        {formatTransactionSource(tx.source)}
                         {seller ? ` · ${seller.name}` : ''}
                         {isReversed ? ' · Anulado' : ''}
                       </span>

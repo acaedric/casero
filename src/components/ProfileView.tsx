@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Download, LogOut, RotateCcw } from 'lucide-react';
 import { PLAN_CONFIGS } from '../config/plans';
+import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import { fetchSeedPasswordStatus } from '../services/authService';
 import type { Business, Client, PlanTier, Seller, Transaction, UserAccount } from '../types/domain';
 import { exportTransactionsToCsv } from '../utils/csv';
@@ -20,6 +21,7 @@ interface ProfileViewProps {
   onExportJson: () => void;
   onResetDemo: () => void;
   onSignOut: () => void;
+  driveBackupSlot?: React.ReactNode;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
@@ -34,6 +36,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onExportJson,
   onResetDemo,
   onSignOut,
+  driveBackupSlot,
 }) => {
   const [name, setName] = useState(business.name);
   const [ownerFullName, setOwnerFullName] = useState(business.ownerFullName);
@@ -297,6 +300,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </section>
 
+      {/* Google Drive Daily Backup (Pro-exclusive card) */}
+      {driveBackupSlot}
+
       {/* Voice Settings & Honest Note */}
       <section className="rounded-3xl bg-white border border-[#E5E7EB] p-6 sm:p-8 space-y-4">
         <h2 className="font-display text-lg font-semibold text-[#111827]">Ajustes de voz</h2>
@@ -321,7 +327,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </label>
         </div>
         <p className="text-xs text-[#6B7280] leading-relaxed pt-3 border-t border-[#ECEEF1]">
-          El modo «Escucha activa (Casero)» funciona únicamente con la aplicación abierta en primer plano (no escucha en segundo plano con la pantalla apagada). Al activarlo, la app solicita mantener la pantalla encendida en el mostrador.
+          El modo «Escucha activa ({WAKE_WORD_DISPLAY})» funciona únicamente con la aplicación abierta en primer plano (no escucha en segundo plano con la pantalla apagada). Al activarlo, la app solicita mantener la pantalla encendida en el mostrador.
         </p>
       </section>
 
