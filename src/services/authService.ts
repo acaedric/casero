@@ -1,21 +1,11 @@
+/**
+ * Client-only auth helpers for static deployments (e.g. GitHub Pages) with no backend server.
+ * Avoids calling Express /api/auth/* routes that would return 404 on static hosting.
+ */
 export async function fetchSeedPasswordStatus(): Promise<{ hasServerSeedPassword: boolean }> {
-  try {
-    const res = await fetch('/api/auth/seed-status');
-    if (!res.ok) return { hasServerSeedPassword: false };
-    const data = (await res.json()) as { hasServerSeedPassword?: boolean };
-    return { hasServerSeedPassword: Boolean(data.hasServerSeedPassword) };
-  } catch {
-    return { hasServerSeedPassword: false };
-  }
+  return { hasServerSeedPassword: false };
 }
 
-export async function verifyServerSeedPassword(password: string): Promise<boolean> {
-  const res = await fetch('/api/auth/verify-seed', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  });
-  if (!res.ok) return false;
-  const data = (await res.json()) as { valid?: boolean };
-  return Boolean(data.valid);
+export async function verifyServerSeedPassword(_password: string): Promise<boolean> {
+  return false;
 }

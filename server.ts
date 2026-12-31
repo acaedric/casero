@@ -239,6 +239,10 @@ async function startServer() {
 
   const httpServer = http.createServer(app);
 
+  app.get('/', (_req, res) => {
+    res.redirect('/casero/');
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -252,8 +256,8 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
+    app.use('/casero', express.static(distPath));
+    app.get('/casero/*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

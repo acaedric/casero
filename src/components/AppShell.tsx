@@ -62,7 +62,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       <aside className="hidden md:flex md:w-60 lg:w-64 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-[#E5E7EB] z-30">
         <div className="px-6 pt-6 pb-5 flex items-center gap-3">
           <img
-            src="/icon.svg"
+            src={`${import.meta.env.BASE_URL}icon.svg`}
             alt={WAKE_WORD_DISPLAY}
             className="w-8 h-8 rounded-lg shrink-0"
           />
@@ -170,7 +170,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={() => onNavigate('home')}
             className="flex items-center gap-2.5 min-w-0 cursor-pointer"
           >
-            <img src="/icon.svg" alt={WAKE_WORD_DISPLAY} className="w-7 h-7 rounded-lg shrink-0" />
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt={WAKE_WORD_DISPLAY} className="w-7 h-7 rounded-lg shrink-0" />
             <span className="font-display text-base font-bold tracking-tight text-[#111827] truncate">
               {business.name}
             </span>

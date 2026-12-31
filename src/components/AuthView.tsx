@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { SEED_ACCOUNT_CONFIG } from '../config/plans';
 import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import { repository } from '../repositories/LocalStorageRepository';
-import { fetchSeedPasswordStatus, verifyServerSeedPassword } from '../services/authService';
 import type { SessionState } from '../types/domain';
 import { generateSalt, hashSecret, verifySecret } from '../utils/security';
 
@@ -18,7 +17,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
   const [businessName, setBusinessName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [hasServerSeedPassword, setHasServerSeedPassword] = useState(false);
   const [seedNeedsLocalSetup, setSeedNeedsLocalSetup] = useState(false);
   const [showSeedReset, setShowSeedReset] = useState(false);
   const [newSeedPassword, setNewSeedPassword] = useState('');
@@ -27,9 +25,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
   useEffect(() => {
     repository.ensureSeeded();
     setSeedTick((t) => t + 1);
-    void fetchSeedPasswordStatus().then((res) =>
-      setHasServerSeedPassword(res.hasServerSeedPassword)
-    );
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -52,17 +47,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
             return;
           }
         }
-        // Check server-configured ADMIN_SEED_PASSWORD if available
-        if (hasServerSeedPassword) {
-          const ok = await verifyServerSeedPassword(password);
-          if (ok) {
-            onAuthenticated({ userId: user.id, businessId: user.businessId });
-            return;
-          }
-          setError('Contraseña incorrecta. Verifica la variable ADMIN_SEED_PASSWORD del servidor.');
-          return;
-        }
-        // No server seed password and no local password set yet -> allow empty or set local password
+        // No local password set yet -> allow empty or set local password
         if (!user.passwordHash) {
           if (!password.trim()) {
             onAuthenticated({ userId: user.id, businessId: user.businessId });
@@ -134,7 +119,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
     repository.ensureSeeded();
     const user = repository.findUserByEmailOrUsername(SEED_ACCOUNT_CONFIG.email);
     if (!user) return;
-    if (!user.passwordHash && !hasServerSeedPassword) {
+    if (!user.passwordHash) {
       onAuthenticated({ userId: user.id, businessId: user.businessId });
       return;
     }
@@ -181,7 +166,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
     <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-3xl bg-white border border-[#E5E7EB] p-7 sm:p-8 space-y-6">
         <div className="flex items-center gap-3">
-          <img src="/icon.svg" alt={WAKE_WORD_DISPLAY} className="w-10 h-10 rounded-xl" />
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt={WAKE_WORD_DISPLAY} className="w-10 h-10 rounded-xl" />
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#111827] leading-none">
               {WAKE_WORD_DISPLAY}
@@ -247,7 +232,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={
-                    !seedHasLocalPassword && !hasServerSeedPassword
+                    !seedHasLocalPassword
                       ? 'Opcional para BodegaMily'
                       : '••••••••'
                   }
@@ -274,7 +259,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                 </span>
               </div>
 
-              {!hasServerSeedPassword && !seedHasLocalPassword && (
+              {!seedHasLocalPassword && (
                 <button
                   type="button"
                   onClick={handleQuickSeedEnter}
@@ -284,7 +269,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                 </button>
               )}
 
-              {!hasServerSeedPassword && seedHasLocalPassword && !showSeedReset && (
+              {seedHasLocalPassword && !showSeedReset && (
                 <button
                   type="button"
                   onClick={() => {
@@ -297,7 +282,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                 </button>
               )}
 
-              {!hasServerSeedPassword && showSeedReset && (
+              {showSeedReset && (
                 <div className="rounded-2xl bg-[#F8F9FA] border border-[#E5E7EB] p-4 space-y-3">
                   <p className="text-xs text-[#4B5563]">
                     Crea una nueva clave local para <strong>{SEED_ACCOUNT_CONFIG.email}</strong> o entra sin clave. Tus clientes y fiados locales se conservarán.
@@ -329,12 +314,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
                     </button>
                   </div>
                 </div>
-              )}
-
-              {hasServerSeedPassword && (
-                <p className="text-xs text-[#6B7280] leading-relaxed">
-                  Tu servidor tiene definida la variable <code className="font-mono text-[#111827]">ADMIN_SEED_PASSWORD</code>. Ingresa esa clave arriba para entrar a {SEED_ACCOUNT_CONFIG.username}.
-                </p>
               )}
             </div>
           </div>

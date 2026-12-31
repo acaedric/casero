@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   ArrowDownLeft,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import { PLAN_CONFIGS } from '../config/plans';
 import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
+import { isGeminiVoiceConfigured } from '../services/voiceInterpreterService';
 import type { AppView, Business, Client, Seller, Transaction } from '../types/domain';
 import {
   calculateAllBalancesMap,
@@ -207,6 +209,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </span>
               </button>
             </div>
+
+            {!isGeminiVoiceConfigured() && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/35 bg-[#FFFBEB] px-3.5 py-3 text-xs text-[#92400E]"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]" />
+                <p className="leading-relaxed">
+                  <strong>Clave de voz con IA no configurada:</strong> falta definir{' '}
+                  <code className="font-mono text-[#78350F]">VITE_GEMINI_API_KEY</code> en el despliegue para interpretar fiados complejos con Gemini. Los comandos rápidos de navegación y el registro manual siguen funcionando.
+                </p>
+              </div>
+            )}
 
             {/* Big Push-to-Talk Trigger */}
             <button

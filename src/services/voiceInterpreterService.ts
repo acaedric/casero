@@ -3,6 +3,44 @@ import { WAKE_WORD_DISPLAY } from '../config/voiceAgent';
 import type { Client, VoiceCommand, VoiceContextPayload } from '../types/domain';
 import { matchClientLocally } from './localVoiceFastPath';
 
+const GEMINI_VOICE_MODEL = 'gemini-3.5-flash-lite';
+
+const MINIMAL_SYSTEM_INSTRUCTION = `Eres ${WAKE_WORD_DISPLAY}, extractor JSON para bodega en Perú (S/). Ignora "${WAKE_WORD_DISPLAY}" y saludos previos. Nunca calcules saldos.
+action: credit (fiar/anotar/apuntar), payment (pagó/abonó/canceló), query_debt (cuánto debe/quién debe más/total), navigate (abrir vista), clarify (ruido o falta dato).
+screen: home|clients|movements|sellers|profile|null.
+customer: nombre/apodo/descripción del cliente tal como se dijo, "top_debtor" (quién debe más), "total" (cuánto me deben en total), o null.
+amount: número en soles (luca=1, china/media=0.5, "6 soles con cincuenta"=6.5), o null si no se menciona.
+items: [{name, quantity}] solo si se mencionan productos.`;
+
+const MINIMAL_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    action: {
+      type: 'string',
+      enum: ['credit', 'payment', 'query_debt', 'navigate', 'clarify'],
+    },
+    screen: {
+      type: 'string',
+      enum: ['home', 'clients', 'movements', 'sellers', 'profile'],
+      nullable: true,
+    },
+    customer: { type: 'string', nullable: true },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          quantity: { type: 'number' },
+        },
+        required: ['name', 'quantity'],
+      },
+    },
+    amount: { type: 'number', nullable: true },
+  },
+  required: ['action', 'items'],
+};
+
 const CompactResultSchema = z.object({
   action: z.enum(['credit', 'payment', 'query_debt', 'navigate', 'clarify']),
   screen: z.enum(['home', 'clients', 'movements', 'sellers', 'profile']).nullable().optional(),
@@ -29,9 +67,45 @@ export class VoiceInterpretError extends Error {
 
 const GEMINI_API_TIMER_LABEL = `${WAKE_WORD_DISPLAY}:gemini-api`;
 
+type GenAIModule = typeof import('@google/genai');
+let cachedClient: {
+  apiKey: string;
+  ai: InstanceType<GenAIModule['GoogleGenAI']>;
+} | null = null;
+
+function getGeminiApiKey(): string {
+  return (import.meta.env.VITE_GEMINI_API_KEY ?? '').trim();
+}
+
+export function isGeminiVoiceConfigured(): boolean {
+  return getGeminiApiKey().length > 0;
+}
+
+async function getGeminiClient(apiKey: string) {
+  if (cachedClient && cachedClient.apiKey === apiKey) {
+    return cachedClient.ai;
+  }
+  const { GoogleGenAI } = await import('@google/genai');
+  const ai = new GoogleGenAI({ apiKey });
+  cachedClient = { apiKey, ai };
+  return ai;
+}
+
+function extractHttpStatus(err: unknown): number | null {
+  if (typeof err === 'object' && err !== null) {
+    if ('status' in err && typeof (err as { status: unknown }).status === 'number') {
+      return (err as { status: number }).status;
+    }
+    if ('statusCode' in err && typeof (err as { statusCode: unknown }).statusCode === 'number') {
+      return (err as { statusCode: number }).statusCode;
+    }
+  }
+  return null;
+}
+
 /**
- * Calls the ultra-lightweight Gemini endpoint with ONLY the transcript (no client list),
- * then resolves exact/fuzzy client matches locally in the browser.
+ * Calls Gemini directly from the browser using VITE_GEMINI_API_KEY with ONLY the compact transcript
+ * (no client list), then resolves exact/fuzzy client matches locally in the browser.
  */
 export async function interpretVoiceCommand(
   payload: VoiceContextPayload,
@@ -45,38 +119,105 @@ export async function interpretVoiceCommand(
     );
   }
 
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) {
+    throw new VoiceInterpretError(
+      'GEMINI_API_KEY_MISSING',
+      'Falta configurar VITE_GEMINI_API_KEY para interpretar comandos complejos por voz. Los comandos rápidos de navegación y el registro manual siguen funcionando.'
+    );
+  }
+
+  const compactInput = payload.hasActiveClient
+    ? `[cliente_fijado] ${payload.transcript}`
+    : payload.transcript;
+
   console.time(GEMINI_API_TIMER_LABEL);
-  let response: Response;
-  let data: { result?: unknown; error?: string; message?: string } | null = null;
+  let rawText: string | undefined;
   try {
-    try {
-      response = await fetch('/api/voice/interpret', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch {
+    const ai = await getGeminiClient(apiKey);
+    const interaction = await ai.interactions.create({
+      model: GEMINI_VOICE_MODEL,
+      system_instruction: MINIMAL_SYSTEM_INSTRUCTION,
+      input: compactInput,
+      store: false,
+      generation_config: {
+        thinking_level: 'minimal',
+        temperature: 0,
+        max_output_tokens: 150,
+      },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: MINIMAL_RESPONSE_SCHEMA,
+      },
+    });
+    rawText = interaction.output_text?.trim();
+  } catch (err: unknown) {
+    console.error(`[${WAKE_WORD_DISPLAY}] Gemini error:`, err);
+    const status = extractHttpStatus(err);
+    const errMsg = err instanceof Error ? err.message : '';
+
+    if (status === 400 || status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(errMsg)) {
       throw new VoiceInterpretError(
-        'NETWORK_ERROR',
-        'No se pudo conectar con el servicio de voz. Revisa tu conexión o usa el registro manual.'
+        'API_KEY_INVALID',
+        'La clave VITE_GEMINI_API_KEY no es válida o no tiene permisos. Verifica la configuración del despliegue o usa el registro manual.'
       );
     }
 
-    data = (await response.json().catch(() => null)) as
-      | { result?: unknown; error?: string; message?: string }
-      | null;
+    if (status === 402) {
+      throw new VoiceInterpretError(
+        'BILLING_REQUIRED',
+        'Se agotaron los créditos de tu clave de Gemini. Revisa tu facturación o usa el registro manual.'
+      );
+    }
+
+    if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(errMsg)) {
+      throw new VoiceInterpretError(
+        'RATE_LIMITED',
+        'Se alcanzó el límite temporal de consultas a Gemini. Espera unos segundos o registra el movimiento manualmente.'
+      );
+    }
+
+    if (status === 404 || /NOT_FOUND/i.test(errMsg)) {
+      throw new VoiceInterpretError(
+        'MODEL_NOT_FOUND',
+        `El modelo de voz (${GEMINI_VOICE_MODEL}) no está disponible para esta clave de API. Usa el registro manual.`
+      );
+    }
+
+    if (err instanceof TypeError || /Failed to fetch|NetworkError/i.test(errMsg)) {
+      throw new VoiceInterpretError(
+        'NETWORK_ERROR',
+        'No se pudo conectar con Gemini. Revisa tu conexión a internet o usa el registro manual.'
+      );
+    }
+
+    throw new VoiceInterpretError(
+      'INTERPRET_FAILED',
+      'Hubo un problema al interpretar tu voz con Gemini. Intenta nuevamente o usa el registro manual.'
+    );
   } finally {
     console.timeEnd(GEMINI_API_TIMER_LABEL);
   }
 
-  if (!response.ok) {
+  if (!rawText) {
     throw new VoiceInterpretError(
-      data?.error ?? 'HTTP_ERROR',
-      data?.message ?? 'No se pudo interpretar el comando de voz. Intenta nuevamente.'
+      'EMPTY_MODEL_RESPONSE',
+      'El intérprete no devolvió una respuesta. Intenta nuevamente o usa el registro manual.'
     );
   }
 
-  const parsed = CompactResultSchema.safeParse(data?.result);
+  let rawJson: unknown;
+  try {
+    rawJson = JSON.parse(rawText);
+  } catch {
+    throw new VoiceInterpretError(
+      'MALFORMED_MODEL_JSON',
+      'La respuesta del intérprete no tuvo el formato esperado. Intenta repetir el comando.'
+    );
+  }
+
+  const parsed = CompactResultSchema.safeParse(rawJson);
   if (!parsed.success) {
     throw new VoiceInterpretError(
       'VALIDATION_ERROR',
